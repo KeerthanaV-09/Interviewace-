@@ -50,6 +50,13 @@ def initialize_database():
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES interview_sessions(id)
                 );
+
+                CREATE TABLE IF NOT EXISTS api_session_tokens (
+                    session_id INTEGER PRIMARY KEY,
+                    token_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES interview_sessions(id)
+                );
                 """
             )
     finally:
@@ -70,6 +77,53 @@ def create_session(mode):
                 (mode.strip(), created_at),
             )
             return cursor.lastrowid
+    finally:
+        connection.close()
+
+
+def save_api_session_token_hash(session_id, token_hash):
+    """Save a hashed API token for one session."""
+    _validate_session_id(session_id)
+    if (
+        not isinstance(token_hash, str)
+        or len(token_hash) != 64
+        or any(character not in "0123456789abcdef" for character in token_hash)
+    ):
+        raise ValueError("API session token hash is invalid.")
+
+    created_at = datetime.now(timezone.utc).isoformat()
+    connection = _open_connection()
+    try:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO api_session_tokens (session_id, token_hash, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (session_id, token_hash, created_at),
+            )
+    except sqlite3.IntegrityError as error:
+        raise ValueError(
+            "Interview session was not found or already has an API token."
+        ) from error
+    finally:
+        connection.close()
+
+
+def get_api_session_token_hash(session_id):
+    """Return one session's stored API token hash, if it exists."""
+    _validate_session_id(session_id)
+    connection = _open_connection()
+    try:
+        row = connection.execute(
+            """
+            SELECT token_hash
+            FROM api_session_tokens
+            WHERE session_id = ?
+            """,
+            (session_id,),
+        ).fetchone()
+        return row[0] if row is not None else None
     finally:
         connection.close()
 
