@@ -5,54 +5,74 @@ INTERVIEWACE is an AI-powered mock interview platform for college students, job 
 ## Requirements
 
 - Python 3.11 or newer
-- A Gemini API key
+- A Gemini API key for AI responses
 
-## Setup
+## Run locally
 
-1. Clone the repository.
-2. Create a virtual environment:
+1. Clone the repository and open its folder in PowerShell.
+2. Create and activate a virtual environment:
 
    ```powershell
    python -m venv .venv
    .venv\Scripts\Activate.ps1
    ```
 
-3. Install dependencies:
+3. Install the project dependencies:
 
    ```powershell
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    ```
 
-4. Create `.env` from `.env.example` and enter a Gemini API key:
+4. Create a `.env` file in the project root and add your Gemini API key:
 
    ```text
-   GEMINI_API_KEY=your-key-here
+   GEMINI_API_KEY=your-gemini-api-key
    ```
 
-## Run
+   Replace the placeholder with your own key. Do not commit `.env`. The app
+   uses `gemini-4-hydrogen` by default; set `GEMINI_MODEL` in `.env` only if you
+   need a different supported model.
 
-The Streamlit application will run with:
+5. Start the Streamlit app:
 
-```powershell
-streamlit run app.py
-```
+   ```powershell
+   streamlit run app.py
+   ```
 
-FastAPI will run with:
+The optional FastAPI service can be started with:
 
 ```powershell
 python -m uvicorn api:app --reload
 ```
 
-## Test setup
+Its interactive API documentation is available at `http://127.0.0.1:8000/docs`.
 
-- Confirm the README is visible in the repository.
-- Confirm `.env` is listed by Git as ignored:
+## Deploy to Streamlit Community Cloud
 
-  ```powershell
-  git check-ignore .env
-  ```
+1. Push the application source, `requirements.txt`, and interview documents to a
+   GitHub repository. Do not push `.env`, API keys, or a local SQLite database.
+2. In Streamlit Community Cloud, create an app and select the repository,
+   branch, and `app.py` as the main file.
+3. Open the app's settings, add the key under **Secrets** using TOML syntax:
 
-- Confirm `.env.example` contains a placeholder and no real key.
+   ```toml
+   GEMINI_API_KEY = "your-gemini-api-key"
+   ```
+
+4. Save the settings and deploy or reboot the app. Streamlit Cloud provides
+   this value through `st.secrets`; do not put it in source code or a committed
+   configuration file.
+
+## Verify secret and local-data ignores
+
+From the repository root, run:
+
+```powershell
+git check-ignore -v .env .streamlit/secrets.toml interviewace.db .venv/
+```
+
+Git should report an ignore rule for each path. `requirements.txt` contains the
+runtime dependencies used for both local installation and cloud deployment.
 
 ## Project documents
 
