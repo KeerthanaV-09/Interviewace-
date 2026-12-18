@@ -5,7 +5,7 @@ INTERVIEWACE is an AI-powered mock interview platform for college students, job 
 ## Requirements
 
 - Python 3.11 or newer
-- A Gemini API key for AI responses
+- A Groq API key for AI responses (Groq is the default provider)
 
 ## Run locally
 
@@ -23,15 +23,17 @@ INTERVIEWACE is an AI-powered mock interview platform for college students, job 
    python -m pip install -r requirements.txt
    ```
 
-4. Create a `.env` file in the project root and add your Gemini API key:
+4. Create a `.env` file in the project root and add your Groq configuration:
 
    ```text
-   GEMINI_API_KEY=your-gemini-api-key
+   AI_PROVIDER=groq
+   GROQ_API_KEY=your-groq-api-key
+   GROQ_MODEL=openai/gpt-oss-120b
    ```
 
-   Replace the placeholder with your own key. Do not commit `.env`. The app
-   uses `gemini-4-hydrogen` by default; set `GEMINI_MODEL` in `.env` only if you
-   need a different supported model.
+   Replace the placeholder with a newly generated key. Do not commit `.env`.
+   Groq is used by default. To use Gemini instead, set `AI_PROVIDER=gemini`
+   and provide `GEMINI_API_KEY`; optionally set `GEMINI_MODEL`.
 
 5. Start the Streamlit app:
 
@@ -70,15 +72,19 @@ content.
 3. Keep the app private and grant access only to its single owner. The app uses
    one shared SQLite database for saved sessions, so do not make it public or
    invite other viewers.
-4. Open the app's settings and add the key under **Secrets** using TOML syntax:
+4. Open the app's settings and add the provider configuration under **Secrets**
+   using TOML syntax:
 
    ```toml
-   GEMINI_API_KEY = "your-gemini-api-key"
+   AI_PROVIDER = "groq"
+   GROQ_API_KEY = "your-groq-api-key"
+   GROQ_MODEL = "openai/gpt-oss-120b"
    ```
 
 5. Save the settings and deploy or reboot the app. Streamlit Cloud provides
-   this value through `st.secrets`; do not put it in source code or a committed
-   configuration file.
+   these values through `st.secrets`; do not put API keys in source code or
+   committed configuration files. To use Gemini, set `AI_PROVIDER = "gemini"`
+   and provide `GEMINI_API_KEY` instead.
 
 ## Verify secret and local-data ignores
 

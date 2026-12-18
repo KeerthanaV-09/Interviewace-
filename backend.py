@@ -4,10 +4,11 @@ from pathlib import Path
 
 from ai import (
     ANSWER_EVALUATION_SYSTEM_PROMPT,
-    GeminiServiceError,
+    AIServiceError,
     INTERVIEWACE_SYSTEM_PROMPT,
     get_ai_reply,
     get_ai_response,
+    get_interview_question_response,
 )
 from db import (
     create_session,
@@ -46,6 +47,16 @@ STOP_WORDS = {
     "what",
     "with",
 }
+JOB_ROLES = (
+    "Python Developer",
+    "Java Developer",
+    "Web Developer",
+    "Data Analyst",
+    "AI/ML Engineer",
+)
+JOB_QUESTION_COUNT = 5
+INTERVIEW_ROUNDS = ("Technical Round", "HR Round", "Mixed Round")
+JOB_QUESTION_COUNTS = (5, 10, 15)
 REPORT_TOOLS = [
     {
         "type": "function",
@@ -81,7 +92,7 @@ REPORT_TOOLS = [
 
 
 class ChatServiceError(RuntimeError):
-    """A Gemini failure associated with the chat session that was saved."""
+    """An AI provider failure associated with the chat session that was saved."""
 
     def __init__(self, message, session_id):
         super().__init__(message)
@@ -189,6 +200,140 @@ def search_documents(query, limit=3):
     ]
 
 
+def generate_job_questions(
+    job_role,
+    question_count=JOB_QUESTION_COUNT,
+    interview_round="Technical Round",
+):
+    """Generate questions while preserving the original list return format."""
+    result = generate_job_questions_with_source(
+        job_role,
+        question_count=question_count,
+        interview_round=interview_round,
+    )
+    return result["questions"]
+
+
+def generate_job_questions_with_source(
+    job_role,
+    question_count=JOB_QUESTION_COUNT,
+    interview_round="Technical Round",
+):
+    """Generate AI questions or return clearly identified demo questions."""
+    if not isinstance(job_role, str) or job_role not in JOB_ROLES:
+        raise ValueError("Select one of the supported job roles.")
+    if not isinstance(interview_round, str) or interview_round not in INTERVIEW_ROUNDS:
+        raise ValueError("Select a supported interview round.")
+    if type(question_count) is not int or question_count not in JOB_QUESTION_COUNTS:
+        raise ValueError("Select 5, 10, or 15 questions.")
+
+    try:
+        response_text = get_interview_question_response(
+            job_role,
+            question_count=question_count,
+            interview_round=interview_round,
+        )
+    except AIServiceError as error:
+        return {
+            "questions": _create_demo_job_questions(
+                job_role,
+                question_count,
+                interview_round,
+            ),
+            "source": "demo",
+            "gemini_error": str(error),
+        }
+
+    try:
+        result = json.loads(response_text)
+    except (TypeError, json.JSONDecodeError) as error:
+        raise RuntimeError("The AI provider returned invalid interview questions.") from error
+
+    if not isinstance(result, dict) or set(result) != {"questions"}:
+        raise RuntimeError("The AI provider returned an unexpected question format.")
+
+    questions = result["questions"]
+    if not isinstance(questions, list) or len(questions) != question_count:
+        raise RuntimeError("The AI provider returned the wrong number of questions.")
+
+    cleaned_questions = []
+    seen_questions = set()
+    for question in questions:
+        if not isinstance(question, str) or not question.strip():
+            raise RuntimeError("The AI provider returned an empty or invalid question.")
+
+        cleaned_question = question.strip()
+        normalized_question = cleaned_question.casefold()
+        if normalized_question in seen_questions:
+            raise RuntimeError("The AI provider returned duplicate questions.")
+
+        seen_questions.add(normalized_question)
+        cleaned_questions.append(cleaned_question)
+
+    return {
+        "questions": cleaned_questions,
+        "source": "ai",
+        "gemini_error": None,
+    }
+
+
+def _create_demo_job_questions(job_role, question_count, interview_round):
+    """Create role-aware sample questions without presenting them as AI output."""
+    role_focus = {
+        "Python Developer": "Python and backend development",
+        "Java Developer": "Java and object-oriented development",
+        "Web Developer": "web application development",
+        "Data Analyst": "data analysis",
+        "AI/ML Engineer": "machine learning",
+    }[job_role]
+    technical_templates = [
+        f"Which core concepts of {role_focus} do you use most, and why?",
+        f"How would you debug a difficult issue in a {role_focus} project?",
+        f"How do you test the quality and reliability of your {role_focus} work?",
+        f"Describe how you would improve performance in a {role_focus} application.",
+        f"What trade-offs would you consider when designing a {role_focus} solution?",
+        f"How do you keep a {role_focus} project maintainable as it grows?",
+        f"What tools would you use to investigate a {role_focus} problem?",
+        f"How would you handle invalid or unexpected input in {role_focus} work?",
+        f"How do you review changes made by another {role_focus} developer?",
+        f"What security concerns matter in a {role_focus} application?",
+        f"How would you explain a complex {role_focus} decision to a teammate?",
+        f"How do you decide whether a {role_focus} task is ready to release?",
+        f"Describe a useful improvement you would make to a {role_focus} workflow.",
+        f"How would you monitor a {role_focus} solution after deployment?",
+        f"What recent change in {role_focus} would you like to learn more about?",
+    ]
+    hr_templates = [
+        f"What interests you about working as a {job_role}?",
+        f"Which experience best prepared you for a {job_role} role?",
+        "Tell me about a time you learned something challenging under a deadline.",
+        "Describe a time you received feedback and how you acted on it.",
+        "How do you prioritize when several tasks need attention?",
+        "Tell me about a disagreement you resolved with a teammate.",
+        "What kind of team helps you do your best work?",
+        "How do you respond when a project plan changes unexpectedly?",
+        "Describe a mistake you made and what you learned from it.",
+        "How do you communicate progress when work is taking longer than expected?",
+        "What skill are you currently working to improve?",
+        "How do you stay organized when balancing multiple responsibilities?",
+        "Describe a time you took initiative without being asked.",
+        "What would you hope to accomplish in your first few months?",
+        "What questions would you ask before accepting a role?",
+    ]
+
+    if interview_round == "Technical Round":
+        questions = technical_templates
+    elif interview_round == "HR Round":
+        questions = hr_templates
+    else:
+        questions = [
+            item
+            for pair in zip(technical_templates, hr_templates)
+            for item in pair
+        ]
+    return questions[:question_count]
+
+
 def format_context(matches, max_chars=MAX_CONTEXT_CHARS):
     """Format retrieved chunks within a character limit and keep their sources."""
     if max_chars < 1:
@@ -266,7 +411,7 @@ def generate_report(session_id, score, strengths, improvements, practice_advice)
 
 
 def _answer_with_report_tool(prompt, session_id):
-    """Let Gemini request one report save, then return its final response."""
+    """Let the AI provider request one report save, then return its response."""
     messages = [
         {
             "role": "system",
@@ -284,16 +429,16 @@ def _answer_with_report_tool(prompt, session_id):
     if not response["tool_calls"]:
         return response["content"]
     if len(response["tool_calls"]) != 1:
-        raise RuntimeError("Gemini returned multiple report tool calls.")
+        raise RuntimeError("The AI provider returned multiple report tool calls.")
 
     tool_call = response["tool_calls"][0]
     if tool_call["name"] != "generate_report":
-        raise RuntimeError("Gemini requested an unsupported tool.")
+        raise RuntimeError("The AI provider requested an unsupported tool.")
 
     try:
         arguments = json.loads(tool_call["arguments"])
     except json.JSONDecodeError as error:
-        raise RuntimeError("Gemini returned invalid report arguments.") from error
+        raise RuntimeError("The AI provider returned invalid report arguments.") from error
 
     required_fields = {
         "score",
@@ -302,7 +447,7 @@ def _answer_with_report_tool(prompt, session_id):
         "practice_advice",
     }
     if not isinstance(arguments, dict) or set(arguments) != required_fields:
-        raise RuntimeError("Gemini returned incomplete or unexpected report fields.")
+        raise RuntimeError("The AI provider returned incomplete or unexpected report fields.")
 
     report_id = generate_report(session_id=session_id, **arguments)
     messages.extend(
@@ -333,7 +478,7 @@ def _answer_with_report_tool(prompt, session_id):
 
     final_response = get_ai_response(messages)
     if not final_response["content"]:
-        raise RuntimeError("Gemini returned an empty report confirmation.")
+        raise RuntimeError("The AI provider returned an empty report confirmation.")
     return f"{final_response['content']}\n\nReport ID: {report_id}"
 
 
@@ -394,7 +539,7 @@ def send_chat_message(message, session_id=None, mode="Technical"):
             conversation_history=previous_messages,
             session_id=session_id,
         )
-    except GeminiServiceError as error:
+    except AIServiceError as error:
         raise ChatServiceError(str(error), session_id) from error
     if not isinstance(response, dict):
         raise RuntimeError("Chat answer has an invalid format.")
@@ -478,4 +623,67 @@ def evaluate_answer(question, answer):
         "strengths": evaluation["strengths"].strip(),
         "improvements": evaluation["improvements"].strip(),
         "practice_advice": evaluation["practice_advice"].strip(),
+    }
+
+
+def evaluate_interview_answers(questions, answers):
+    """Evaluate every interview answer and label any demo fallback clearly."""
+    if not isinstance(questions, list) or not questions:
+        raise ValueError("Interview questions must be a non-empty list.")
+    if not isinstance(answers, list) or len(answers) != len(questions):
+        raise ValueError("Provide one answer for each interview question.")
+    if any(not isinstance(question, str) or not question.strip() for question in questions):
+        raise ValueError("Interview questions must contain text.")
+    if any(not isinstance(answer, str) for answer in answers):
+        raise ValueError("Interview answers must be text.")
+
+    evaluations = []
+    gemini_error = None
+    for question, answer in zip(questions, answers):
+        if not answer.strip():
+            evaluations.append(
+                {
+                    "score": 0,
+                    "strengths": "No answer was submitted.",
+                    "improvements": "Try answering this question before ending the interview.",
+                    "practice_advice": "Write an answer to receive feedback.",
+                    "source": "not_answered",
+                }
+            )
+            continue
+
+        if gemini_error is not None:
+            evaluations.append(_demo_evaluation())
+            continue
+
+        try:
+            evaluation = evaluate_answer(question, answer)
+        except AIServiceError as error:
+            gemini_error = str(error)
+            evaluations.append(_demo_evaluation())
+        else:
+            evaluations.append({**evaluation, "source": "ai"})
+
+    overall_score = round(
+        sum(evaluation["score"] for evaluation in evaluations) / len(evaluations)
+    )
+    return {
+        "overall_score": overall_score,
+        "evaluations": evaluations,
+        "gemini_error": gemini_error,
+    }
+
+
+def _demo_evaluation():
+    """Return unmistakably labeled placeholders when the AI provider is unavailable."""
+    return {
+        "score": 5,
+        "strengths": "Demo placeholder: no AI assessment was performed.",
+        "improvements": (
+            "Demo placeholder: connect an AI provider for answer-specific feedback."
+        ),
+        "practice_advice": (
+            "This is a demo result, not AI feedback. Try again when an AI provider is available."
+        ),
+        "source": "demo",
     }

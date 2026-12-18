@@ -51,15 +51,22 @@ After: Explain every change line by line, and tell me exactly how to test it.
 Test: Running the module creates `interviewace.db` and five tables.
 Commit message: "feat: initialize SQLite database tables"
 MVP: Yes
+Prompt 6 – SQLite schema and database helpers [MVP] (Day 4, owner: Backend & Database)
 
-### Prompt 6 – Add session and message functions (Day 3, owner: V.Keerthana)
-Goal: Create sessions and safely insert/load messages.
-Files: `db.py`
-Rules: Follow `AGENTS.md`; no raw SQL values.
+Goal: Create the SQLite database initialization and the three tables defined in the SRS: "interview_sessions", "chat_messages", and "interview_feedback".
+
+Files: "db.py" only.
+
+Rules: Follow "AGENTS.md"; no new packages unless listed; keep code simple. Use parameterized SQL for values, enable foreign keys, and do not store real personal data.
+
 First: Explain your plan and wait for my "yes".
+
 After: Explain every change line by line, and tell me exactly how to test it.
-Test: One session and two messages are inserted and loaded by session ID.
-Commit message: "feat: add session and chat history storage"
+
+Test: Running database initialization creates all three tables; foreign keys and score constraints are present.
+
+Commit message: "Create SQLite schema and database helpers"
+
 MVP: Yes
 
 ### Prompt 7 – Create public interview documents (Day 3, owner: Y.Thanuja)
@@ -90,7 +97,7 @@ First: Explain your plan and wait for my "yes".
 After: Explain every change line by line, and tell me exactly how to test it.
 Test: Two document-backed questions answer correctly and show source files.
 Commit message: "feat: ground AI answers with RAG context"
-MVP: Yes
+MVP: Yes 
 
 ### Prompt 10 – Add answer evaluation (Day 4, owner: S.Roshni)
 Goal: Score an interview answer and list strengths, improvements, and practice advice.
